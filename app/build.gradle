@@ -1,0 +1,81 @@
+plugins {
+    id "com.android.application"
+}
+
+// Validate a local release key before AGP can sign any outputs.
+def checkReleaseIdentity = { File store, String alias, String storePass, String keyPass, String expected ->
+    if (!store.isFile() || store.canonicalFile.toPath().startsWith(rootDir.canonicalFile.toPath())) {
+        throw new GradleException("Use an existing keystore outside the checkout.")
+    }
+    if (!(expected ==~ /(?i)[0-9a-f]{64}/)) {
+        throw new GradleException("A trusted release certificate SHA-256 is required.")
+    }
+    def entry
+    try {
+        def keyStore = java.security.KeyStore.getInstance(store, storePass.toCharArray())
+        entry = keyStore.getEntry(alias, new java.security.KeyStore.PasswordProtection(keyPass.toCharArray()))
+    } catch (Exception ignored) {
+        throw new GradleException("Could not open the signing key. Check the keystore, alias and passwords.")
+    }
+    if (!(entry instanceof java.security.KeyStore.PrivateKeyEntry)) {
+        throw new GradleException("No private key found for this alias.")
+    }
+    def cert = entry.certificate
+    def subject = new javax.naming.ldap.LdapName(cert.subjectX500Principal.name)
+    if (subject.rdns.any { it.type.equalsIgnoreCase("CN") && it.value.toString().equalsIgnoreCase("Android Debug") }) {
+        throw new GradleException("Android Debug certificates cannot be used for release.")
+    }
+    cert.checkValidity()
+    def sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).encodeHex().toString()
+    if (!sha256.equalsIgnoreCase(expected)) {
+        throw new GradleException("Signing certificate mismatch. No release was signed.")
+    }
+}
+
+android {
+    namespace "dev.nmaeda.nx1camera"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "dev.nmaeda.nx1camera"
+        minSdk 26
+        targetSdk 36
+        versionCode 2
+        versionName "0.2.0-beta.1"
+    }
+
+    buildFeatures { buildConfig = true }
+
+    def keys = ["CAMNX1_KEYSTORE", "CAMNX1_KEY_ALIAS", "CAMNX1_STORE_PASSWORD", "CAMNX1_KEY_PASSWORD",
+                "CAMNX1_CERT_SHA256"]
+    def signing = keys.collect { System.getenv(it) }
+    if (signing.any { it }) {
+        if (!signing.every { it }) throw new GradleException("Incomplete CamNX1 signing environment.")
+        checkReleaseIdentity(file(signing[0]), signing[1], signing[2], signing[3], signing[4])
+        signingConfigs {
+            production {
+                storeFile file(signing[0])
+                keyAlias signing[1]
+                storePassword signing[2]
+                keyPassword signing[3]
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.production
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.register("checkReleaseKey") {
+    doLast {
+        if (!System.getenv("CAMNX1_CERT_SHA256")) throw new GradleException("Signing environment is missing.")
+        logger.lifecycle("Release key and certificate verified. No signing requested.")
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "name": "Tokyo Afternoon",
+  "base": "nx1_original_v1",
+  "adjustments": {
+    "brightness": -0.3,
+    "contrast": 2,
+    "highlights": -3,
+    "shadows": 1,
+    "saturation": 2,
+    "warmth": 2,
+    "grain": 3,
+    "vignette": 2
+  }
+}

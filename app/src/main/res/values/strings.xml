@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">CamNX1 Pro</string>
+    <string name="log_subject">%1$s diagnostic log</string>
+    <string name="export_zip">Export ZIP</string>
+</resources>
